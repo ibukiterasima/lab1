@@ -188,6 +188,8 @@ function homeView() {
     <div class="card"><h2>${ic("calendar")} 今日の予定</h2><div id="today">${homeCache.today || "読み込み中…"}</div></div>
     <div class="card"><h2>${ic("chat")} いちばん新しいメッセージ</h2><div id="last">${homeCache.last || "読み込み中…"}</div></div>
     <div class="big"><button id="chat">${ic("chat")} 家族とおしゃべり</button>
+    <button class="sub" id="nt">${ic("chat")} 新着メッセージの通知を有効にする</button>
+    <p id="ntmsg" role="status" style="text-align:center;margin:0"></p>
     <button id="ph">${ic("camera")} 家族の写真</button>
     <button id="cl">${ic("calendar")} 家族の予定</button>
     <button class="sub" id="st">${ic("sliders")} 設定</button>
@@ -201,9 +203,32 @@ function homeView() {
   draw(); tick = setInterval(draw, 1000);
   paintLast();
   $("#chat").onclick = chatView;
+  const nt = $("#nt"), ntmsg = $("#ntmsg");
+  if (!("Notification" in window)) { nt.disabled = true; ntmsg.textContent = "このブラウザーは通知に対応していません。"; }
+  else {
+    const refreshNotificationButton = () => {
+      nt.textContent = Notification.permission === "granted" ? "通知は有効です" :
+        Notification.permission === "denied" ? "通知はブラウザー設定で許可してください" : "新着メッセージの通知を有効にする";
+      nt.disabled = Notification.permission === "denied";
+    };
+    refreshNotificationButton();
+    nt.onclick = async () => {
+      try {
+        const permission = await Notification.requestPermission();
+        refreshNotificationButton();
+        ntmsg.textContent = permission === "granted" ? "新しいメッセージを通知します。" :
+          "通知は許可されませんでした。ブラウザーのサイト設定を確認してください。";
+      } catch (e) { ntmsg.textContent = "通知を設定できませんでした。"; }
+    };
+  }
   $("#ph").onclick = photoView;
   $("#cl").onclick = () => calView(); $("#st").onclick = settingsView;
-  onLive = t => { if (t === "members") homeView(); else if (t === "events") paintToday(); else if (t === "messages") paintLast(); else if (t === "resume") { paintToday(); paintLast(); } };
+  onLive = (t, p) => {
+    if (t === "members") homeView();
+    else if (t === "events") paintToday();
+    else if (t === "messages") paintLast();
+    else if (t === "resume") { paintToday(); paintLast(); }
+  };
   paintToday();
   $("#lo").onclick = async () => { killLive(); try { localStorage.removeItem("em"); } catch (e) {} await sb.auth.signOut(); me = null; authView(); };
   $("#inv").onclick = async () => {
@@ -494,12 +519,24 @@ function startLive() {
   liveCh = sb.channel("live-" + fam.id);
   ["messages", "photos", "photo_comments", "events", "members", "message_reads"].forEach(t =>
     liveCh.on("postgres_changes", { event: "*", schema: "public", table: t, filter: "family_id=eq." + fam.id },
-      async p => { if (t === "members") await loadMembers(); if (onLive) onLive(t, p); }));
+      async p => { if (t === "members") await loadMembers(); if (t === "messages" && p.eventType === "INSERT") notifyMessage(p.new); if (onLive) onLive(t, p); }));
   liveCh.on("postgres_changes", { event: "UPDATE", schema: "public", table: "families", filter: "id=eq." + fam.id },
     p => { fam.textOn = p.new.text_enabled !== false; fam.name = p.new.name; if (onLive) onLive("families", p); });
   liveCh.subscribe();
 }
 let homeCache = {};
+function notifyMessage(m) {
+  if (!m || m.user_id === me.id || document.visibilityState === "visible" ||
+      !("Notification" in window) || Notification.permission !== "granted") return;
+  const sender = (members[m.user_id] || {}).display_name || "家族";
+  const body = m.body || (m.stamp ? "スタンプを送りました" : m.photo_path ? "写真を送りました" : "新しいメッセージがあります");
+  try {
+    const n = new Notification(fam.name + "： " + sender + "さん", {
+      body: body.slice(0, 120), tag: "family-message-" + fam.id
+    });
+    n.onclick = () => { window.focus(); n.close(); chatView(); };
+  } catch (e) {}
+}
 async function paintLast() {
   const { data } = await sb.from("messages").select("*").eq("family_id", fam.id).order("created_at", { ascending: false }).limit(1);
   const m = data && data[0];
