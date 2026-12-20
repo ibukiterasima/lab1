@@ -185,13 +185,13 @@ function familyView() {
 function homeView() {
   set(`<div class="row"><h2>${av(fam.my.icon)} ${esc(fam.my.display_name)}さん</h2><span>${esc(fam.name)}</span></div>
     <div class="card clock"><div class="t" id="tm"></div><div class="d" id="dt"></div></div>
-    <div class="card"><h2>${ic("calendar")} 今日の予定</h2><div id="today">${homeCache.today || "読み込み中…"}</div></div>
+    <div class="card"><h2>${ic("walk")} 今日の歩数</h2><div id="stepsHome">読み込み中…</div><button class="sub" id="stepOpen" style="width:100%;margin-top:12px">${ic("plus")} 歩数を入力・確認</button></div>
     <div class="card"><h2>${ic("chat")} いちばん新しいメッセージ</h2><div id="last">${homeCache.last || "読み込み中…"}</div></div>
     <div class="big"><button id="chat">${ic("chat")} 家族とおしゃべり</button>
     <button class="sub" id="nt">${ic("chat")} 新着メッセージの通知を有効にする</button>
     <p id="ntmsg" role="status" style="text-align:center;margin:0"></p>
     <button id="ph">${ic("camera")} 家族の写真</button>
-    <button id="cl">${ic("calendar")} 家族の予定</button>
+    
     <button class="sub" id="st">${ic("sliders")} 設定</button>
     <button class="sub" id="inv">${ic("users")} 家族を招待する</button>
     <button class="sub" id="lo">ログアウト</button></div><div id="invbox"></div>`);
@@ -222,10 +222,10 @@ function homeView() {
     };
   }
   $("#ph").onclick = photoView;
-  $("#cl").onclick = () => calView(); $("#st").onclick = settingsView;
+  $("#stepOpen").onclick = stepView; $("#st").onclick = settingsView;
   onLive = (t, p) => {
     if (t === "members") homeView();
-    else if (t === "events") paintToday();
+    else if (t === "events") {}\n    else if (t === "step_records") paintSteps();
     else if (t === "messages") paintLast();
     else if (t === "resume") { paintToday(); paintLast(); }
   };
@@ -235,6 +235,89 @@ function homeView() {
     const { data } = await sb.rpc("my_invite_code", { fid: fam.id });
     $("#invbox").innerHTML = `<div class="card" style="text-align:center">家族にこのコードを伝えてください<div class="code">${esc(data)}</div></div>`;
   };
+}
+
+
+function stepDate(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+function stepStreak(rows, uid) {
+  const own = rows.filter(x => x.user_id === uid && Number(x.steps) >= Number(x.goal_steps))
+    .sort((a,b) => b.record_date.localeCompare(a.record_date));
+  const byDate = new Map(own.map(x => [x.record_date, x]));
+  let d = new Date(); let key = stepDate(d);
+  if (!byDate.has(key)) { d.setDate(d.getDate()-1); key = stepDate(d); }
+  let count = 0;
+  while (byDate.has(key) && count < 366) { count++; d.setDate(d.getDate()-1); key = stepDate(d); }
+  return count;
+}
+async function getStepRows() {
+  const { data, error } = await sb.from("step_records").select("user_id,record_date,steps,goal_steps")
+    .eq("family_id", fam.id).order("record_date", { ascending: false }).limit(500);
+  if (error) throw error;
+  return data || [];
+}
+async function paintSteps() {
+  const el = $("#stepsHome"); if (!el) return;
+  try {
+    const rows = await getStepRows(), today = stepDate();
+    const mine = rows.find(x => x.user_id === me.id && x.record_date === today);
+    const steps = mine ? Number(mine.steps) : 0, goal = mine ? Number(mine.goal_steps) : 8000;
+    const pct = Math.min(100, Math.round(steps / Math.max(1,goal) * 100));
+    el.innerHTML = `<div style="font-size:2rem;font-weight:700">${steps.toLocaleString("ja-JP")} <small>歩</small></div>
+      <div style="height:12px;background:#eee5d9;border-radius:20px;overflow:hidden;margin:8px 0"><div style="height:100%;width:${pct}%;background:var(--green);border-radius:20px"></div></div>
+      <small>目標 ${goal.toLocaleString("ja-JP")}歩 ・ ${pct}%</small>`;
+  } catch (e) { el.textContent = "歩数を読み込めませんでした。SQL設定を確認してください。"; }
+}
+async function stepView() {
+  set(`<div class="row"><button class="sub" id="bk">${ic("back")} もどる</button><h2>${ic("walk")} 家族の歩数</h2></div>
+    <div class="card"><h2>今日の歩数を入力</h2>
+      <p><small>スマホのヘルスケアアプリで今日の歩数を確認してね。</small></p>
+      <label for="stepsInput">今日の歩数</label><input id="stepsInput" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="例：6842">
+      <label for="goalInput">1日の目標歩数</label><input id="goalInput" type="number" min="1" max="100000" step="1" inputmode="numeric" value="8000">
+      <p class="err" id="err" role="status"></p><button id="saveSteps" style="width:100%">歩数を保存する</button>
+    </div>
+    <div class="card"><h2>家族のみんな</h2><div id="familySteps">読み込み中…</div></div>`);
+  $("#bk").onclick = homeView;
+  onLive = (t) => { if (t === "step_records" || t === "members" || t === "resume") draw(); };
+  const today = stepDate();
+  const draw = async () => {
+    const box = $("#familySteps"); if (!box) return;
+    try {
+      const rows = await getStepRows();
+      const todayRows = rows.filter(x => x.record_date === today);
+      const mine = todayRows.find(x => x.user_id === me.id);
+      $("#stepsInput").value = mine ? mine.steps : "";
+      $("#goalInput").value = mine ? mine.goal_steps : 8000;
+      box.innerHTML = Object.values(members).map(u => {
+        const r = todayRows.find(x => x.user_id === u.user_id);
+        const n = r ? Number(r.steps) : 0, g = r ? Number(r.goal_steps) : 8000;
+        const pct = Math.min(100, Math.round(n / Math.max(1,g) * 100));
+        const streak = stepStreak(rows, u.user_id);
+        return `<div style="padding:10px 0;border-bottom:1px solid var(--beige)">
+          <div class="row"><b>${esc(u.display_name)}</b><b>${n.toLocaleString("ja-JP")}歩</b></div>
+          <div style="height:9px;background:#eee5d9;border-radius:20px;overflow:hidden;margin:6px 0"><div style="height:100%;width:${pct}%;background:var(--green)"></div></div>
+          <small>目標 ${g.toLocaleString("ja-JP")}歩 ・ 連続達成 ${streak}日</small>
+        </div>`;
+      }).join("") || "家族のメンバーがいません。";
+    } catch (e) { box.textContent = "歩数を読み込めませんでした。SQL設定を確認してください。"; }
+  };
+  $("#saveSteps").onclick = async () => {
+    const steps = Number($("#stepsInput").value), goal = Number($("#goalInput").value), err = $("#err");
+    if (!$("#stepsInput").value.trim() || !Number.isInteger(steps) || steps < 0 || steps > 100000)
+      return err.textContent = "歩数は0〜100,000の整数で入力してね。";
+    if (!Number.isInteger(goal) || goal < 1 || goal > 100000)
+      return err.textContent = "目標は1〜100,000の整数で入力してね。";
+    const b = $("#saveSteps"); b.disabled = true; err.textContent = "保存中…";
+    const { error } = await sb.from("step_records").upsert({
+      family_id: fam.id, user_id: me.id, record_date: today, steps, goal_steps: goal
+    }, { onConflict: "user_id,record_date" });
+    b.disabled = false;
+    if (error) { err.textContent = "保存できませんでした。SQL設定や通信を確認してね。"; return; }
+    err.textContent = "保存したよ！";
+    await draw();
+  };
+  await draw();
 }
 
 async function chatView() {
@@ -517,7 +600,7 @@ function startLive() {
   if (liveCh && liveFam === fam.id) return;
   killLive(); liveFam = fam.id;
   liveCh = sb.channel("live-" + fam.id);
-  ["messages", "photos", "photo_comments", "events", "members", "message_reads"].forEach(t =>
+  ["messages", "photos", "photo_comments", "events", "members", "message_reads", "step_records"].forEach(t =>
     liveCh.on("postgres_changes", { event: "*", schema: "public", table: t, filter: "family_id=eq." + fam.id },
       async p => { if (t === "members") await loadMembers(); if (t === "messages" && p.eventType === "INSERT") notifyMessage(p.new); if (onLive) onLive(t, p); }));
   liveCh.on("postgres_changes", { event: "UPDATE", schema: "public", table: "families", filter: "id=eq." + fam.id },
