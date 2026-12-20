@@ -188,8 +188,6 @@ function homeView() {
     <div class="card"><h2>${ic("walk")} みんなの記録</h2><div id="stepsHome">読み込み中…</div><button class="sub" id="stepOpen" style="width:100%;margin-top:12px">${ic("plus")} 歩数を入力・確認</button></div>
     <div class="card"><h2>${ic("chat")} いちばん新しいメッセージ</h2><div id="last">${homeCache.last || "読み込み中…"}</div></div>
     <div class="big"><button id="chat">${ic("chat")} 家族とおしゃべり</button>
-    <button class="sub" id="nt">${ic("chat")} 新着メッセージの通知を有効にする</button>
-    <p id="ntmsg" role="status" style="text-align:center;margin:0"></p>
     <button id="ph">${ic("camera")} 家族の写真</button>
     
     <button class="sub" id="st">${ic("sliders")} 設定</button>
@@ -203,24 +201,6 @@ function homeView() {
   draw(); tick = setInterval(draw, 1000);
   paintLast();
   $("#chat").onclick = chatView;
-  const nt = $("#nt"), ntmsg = $("#ntmsg");
-  if (!("Notification" in window)) { nt.disabled = true; ntmsg.textContent = "このブラウザーは通知に対応していません。"; }
-  else {
-    const refreshNotificationButton = () => {
-      nt.textContent = Notification.permission === "granted" ? "通知は有効です" :
-        Notification.permission === "denied" ? "通知はブラウザー設定で許可してください" : "新着メッセージの通知を有効にする";
-      nt.disabled = Notification.permission === "denied";
-    };
-    refreshNotificationButton();
-    nt.onclick = async () => {
-      try {
-        const permission = await Notification.requestPermission();
-        refreshNotificationButton();
-        ntmsg.textContent = permission === "granted" ? "新しいメッセージを通知します。" :
-          "通知は許可されませんでした。ブラウザーのサイト設定を確認してください。";
-      } catch (e) { ntmsg.textContent = "通知を設定できませんでした。"; }
-    };
-  }
   $("#ph").onclick = photoView;
   $("#stepOpen").onclick = stepView; $("#st").onclick = settingsView;
   onLive = (t, p) => {
@@ -414,6 +394,25 @@ async function photoView() {
     <input id="fi" type="file" accept="image/*" multiple class="hide">
     <button id="up">${ic("camera")} 写真をのせる</button><p class="err" id="err"></p><div class="grid" id="gr">読み込み中…</div>`);
   $("#bk").onclick = goHome;
+  const nt = $("#nt"), ntmsg = $("#ntmsg");
+  if (!("Notification" in window)) {
+    nt.disabled = true; nt.textContent = "このブラウザーは通知に対応していません。";
+  } else {
+    const refreshNotificationButton = () => {
+      nt.textContent = Notification.permission === "granted" ? "通知は有効です" :
+        Notification.permission === "denied" ? "ブラウザー設定で通知を許可してね" : "新着メッセージの通知を有効にする";
+      nt.disabled = Notification.permission !== "default";
+    };
+    refreshNotificationButton();
+    nt.onclick = async () => {
+      try {
+        const permission = await Notification.requestPermission();
+        refreshNotificationButton();
+        ntmsg.textContent = permission === "granted" ? "新しいメッセージの通知が有効になったよ。" :
+          "通知は許可されなかったよ。ブラウザーのサイト設定を確認してね。";
+      } catch (e) { ntmsg.textContent = "通知を設定できなかったよ。"; }
+    };
+  }
   $("#up").onclick = () => $("#fi").click();
   $("#fi").onchange = async e => {
     const files = [...e.target.files]; let i = 0;
@@ -544,6 +543,11 @@ function settingsView() {
     <label>アイコン</label><div id="cur" style="font-size:3.2rem"></div><div class="icg" id="ics"></div>
     <input id="fi" type="file" accept="image/*" class="hide">
     <div class="big" style="margin-top:12px"><button class="sub" id="up">${ic("camera")} 写真をえらぶ</button></div></div>
+    <div class="card"><h2>${ic("chat")} 通知設定</h2>
+      <p>家族から新しいメッセージが届いたときに通知するよ。</p>
+      <button class="sub" id="nt" style="width:100%">新着メッセージの通知を有効にする</button>
+      <p id="ntmsg" role="status" style="margin-bottom:0"></p>
+    </div>
     <p class="err" id="err"></p><div class="big"><button id="sv">保存する</button></div>`);
   $("#nm").value = fam.my.display_name;
   $("#sv").parentElement.insertAdjacentHTML("beforebegin", `<div class="card"><label>文字の大きさ</label><div class="tabs" id="fs"></div></div>`);
