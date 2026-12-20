@@ -185,7 +185,7 @@ function familyView() {
 function homeView() {
   set(`<div class="row"><h2>${av(fam.my.icon)} ${esc(fam.my.display_name)}さん</h2><span>${esc(fam.name)}</span></div>
     <div class="card clock"><div class="t" id="tm"></div><div class="d" id="dt"></div></div>
-    <div class="card"><h2>${ic("walk")} 今日の歩数</h2><div id="stepsHome">読み込み中…</div><button class="sub" id="stepOpen" style="width:100%;margin-top:12px">${ic("plus")} 歩数を入力・確認</button></div>
+    <div class="card"><h2>${ic("walk")} みんなの記録</h2><div id="stepsHome">読み込み中…</div><button class="sub" id="stepOpen" style="width:100%;margin-top:12px">${ic("plus")} 歩数を入力・確認</button></div>
     <div class="card"><h2>${ic("chat")} いちばん新しいメッセージ</h2><div id="last">${homeCache.last || "読み込み中…"}</div></div>
     <div class="big"><button id="chat">${ic("chat")} 家族とおしゃべり</button>
     <button class="sub" id="nt">${ic("chat")} 新着メッセージの通知を有効にする</button>
@@ -262,12 +262,17 @@ async function paintSteps() {
   const el = $("#stepsHome"); if (!el) return;
   try {
     const rows = await getStepRows(), today = stepDate();
-    const mine = rows.find(x => x.user_id === me.id && x.record_date === today);
-    const steps = mine ? Number(mine.steps) : 0, goal = mine ? Number(mine.goal_steps) : 8000;
-    const pct = Math.min(100, Math.round(steps / Math.max(1,goal) * 100));
-    el.innerHTML = `<div style="font-size:2rem;font-weight:700">${steps.toLocaleString("ja-JP")} <small>歩</small></div>
-      <div style="height:12px;background:#eee5d9;border-radius:20px;overflow:hidden;margin:8px 0"><div style="height:100%;width:${pct}%;background:var(--green);border-radius:20px"></div></div>
-      <small>目標 ${goal.toLocaleString("ja-JP")}歩 ・ ${pct}%</small>`;
+    el.innerHTML = Object.values(members).map(u => {
+      const r = rows.find(x => x.user_id === u.user_id && x.record_date === today);
+      const steps = r ? Number(r.steps) : 0, goal = r ? Number(r.goal_steps) : 8000;
+      const pct = Math.min(100, Math.round(steps / Math.max(1, goal) * 100));
+      const streak = stepStreak(rows, u.user_id);
+      return `<div style="padding:10px 0;border-bottom:1px solid var(--beige)">
+        <div class="row"><b>${av(u.icon)} ${esc(u.display_name)}</b><b>${steps.toLocaleString("ja-JP")}歩</b></div>
+        <div style="height:9px;background:#eee5d9;border-radius:20px;overflow:hidden;margin:6px 0"><div style="height:100%;width:${pct}%;background:var(--green)"></div></div>
+        <small>目標 ${goal.toLocaleString("ja-JP")}歩 ・ ${pct}% ・ 連続達成 ${streak}日</small>
+      </div>`;
+    }).join("") || "家族のメンバーがいません。";
   } catch (e) { el.textContent = "歩数を読み込めませんでした。SQL設定を確認してください。"; }
 }
 async function stepView() {
