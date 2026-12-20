@@ -211,6 +211,7 @@ function homeView() {
     else if (t === "resume") { paintToday(); paintLast(); }
   };
   paintToday();
+  paintSteps();
   $("#lo").onclick = async () => { killLive(); try { localStorage.removeItem("em"); } catch (e) {} await sb.auth.signOut(); me = null; authView(); };
   $("#inv").onclick = async () => {
     const { data } = await sb.rpc("my_invite_code", { fid: fam.id });
