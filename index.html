@@ -225,7 +225,8 @@ function homeView() {
   $("#stepOpen").onclick = stepView; $("#st").onclick = settingsView;
   onLive = (t, p) => {
     if (t === "members") homeView();
-    else if (t === "events") {}\n    else if (t === "step_records") paintSteps();
+    else if (t === "events") {}
+    else if (t === "step_records") paintSteps();
     else if (t === "messages") paintLast();
     else if (t === "resume") { paintToday(); paintLast(); }
   };
